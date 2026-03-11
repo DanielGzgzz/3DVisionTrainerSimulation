@@ -1,0 +1,8 @@
+trimesh
+pyrender
+opencv-python
+albumentations
+ultralytics
+numpy
+imgaug
+Pillow

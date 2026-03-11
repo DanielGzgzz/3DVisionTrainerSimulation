@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest / Coverage
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+nosetests.xml
+coverage.xml
+*.cover
+
+# YOLO and Model runs
+runs/
+runs_test/
+runs_pipeline/
+*.pt
+
+# Data and Artifacts
+data/dataset/
+data/pipeline_test/
+test_img.png
+rendered_test.png
+dummy_video.avi
+*.cache
