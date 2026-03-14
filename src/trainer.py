@@ -61,5 +61,18 @@ class MLTrainer:
 
         return results
 
+    def export_model(self, model_path, format='onnx'):
+        """Exports the trained model to a highly portable format (like ONNX, TFLite, CoreML).
+
+        Args:
+            model_path (str): The path to the best.pt file to be exported
+            format (str): The target format, e.g., 'onnx'
+        """
+        # Load the newly trained model
+        trained_model = YOLO(model_path)
+        print(f"Exporting model {model_path} to {format} format...")
+        success = trained_model.export(format=format)
+        return success
+
 if __name__ == "__main__":
     pass

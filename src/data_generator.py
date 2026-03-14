@@ -98,7 +98,7 @@ class RenderPipeline:
         color, depth = self.renderer.render(scene, flags=pyrender.RenderFlags.RGBA)
         return color, depth
 
-    def apply_augmentations(self, image, bboxes):
+    def apply_augmentations(self, image, bboxes, class_labels):
         import albumentations as A
         transform = A.Compose([
             A.RandomFog(alpha_coef=0.08, p=0.3),
@@ -108,12 +108,12 @@ class RenderPipeline:
             A.GaussNoise(p=0.3),
             A.MotionBlur(p=0.2),
             A.ImageCompression(quality_range=(60, 100), p=0.5)
-        ], bbox_params=A.BboxParams(format='yolo', min_visibility=0.3))
+        ], bbox_params=A.BboxParams(format='yolo', min_visibility=0.3, label_fields=['class_labels']))
 
         # Albumentations expects RGB
         img_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        transformed = transform(image=img_rgb, bboxes=bboxes)
-        return cv2.cvtColor(transformed['image'], cv2.COLOR_RGB2BGR), transformed['bboxes']
+        transformed = transform(image=img_rgb, bboxes=bboxes, class_labels=class_labels)
+        return cv2.cvtColor(transformed['image'], cv2.COLOR_RGB2BGR), transformed['bboxes'], transformed['class_labels']
 
     def extract_bounding_box(self, alpha_channel):
         """Extract bounding box from the alpha channel mask."""
@@ -206,21 +206,20 @@ class RenderPipeline:
             if bbox is None:
                 continue # Skip if object is not visible
 
-            # Create full YOLO line: [class_id, x_center, y_center, width, height]
-            # Assuming class 0 for the single object
-            yolo_bbox = bbox + [0] # albumentations expects class_id at the end
-
             # Overlay on background
             bg_path = np.random.choice(background_files) if background_files else None
             composite = self.overlay_on_background(color, bg_path)
 
             # Apply environmental augmentations
-            final_img, final_bboxes = self.apply_augmentations(composite, [yolo_bbox])
+            # Assuming class 0 for the single object
+            class_id = 0
+            final_img, final_bboxes, final_labels = self.apply_augmentations(composite, [bbox], [class_id])
 
             if not final_bboxes:
                 continue
 
-            final_bbox = final_bboxes[0][:4]
+            final_bbox = final_bboxes[0]
+            final_class_id = final_labels[0]
 
             # Save
             img_filename = f"sample_{i:04d}.jpg"
@@ -229,7 +228,7 @@ class RenderPipeline:
             cv2.imwrite(os.path.join(images_dir, img_filename), final_img)
 
             with open(os.path.join(labels_dir, lbl_filename), "w") as f:
-                f.write(f"0 {final_bbox[0]:.6f} {final_bbox[1]:.6f} {final_bbox[2]:.6f} {final_bbox[3]:.6f}\n")
+                f.write(f"{final_class_id} {final_bbox[0]:.6f} {final_bbox[1]:.6f} {final_bbox[2]:.6f} {final_bbox[3]:.6f}\n")
 
         print(f"Generated {num_samples} samples in {output_dir}")
 

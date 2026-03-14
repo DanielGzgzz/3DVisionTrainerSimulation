@@ -42,35 +42,51 @@ def main():
         out.write(frame)
     out.release()
 
-    # The weights are saved in runs_pipeline/pipeline_run/weights/best.pt relative to where YOLO is run
-    # On some setups YOLO creates the runs directory in the root, on others in the env's path.
-    # To be safe and relative, we will assume YOLO created runs_pipeline in the current working directory,
-    # but we need to pass the project dir correctly. Ultralytics saves to project/name.
-    # We will search for the created best.pt
+    # Try looking where Ultralytics puts it natively
+    save_dir = getattr(trainer.model.trainer, 'save_dir', None)
 
     best_pt_path = None
-    for root, dirs, files in os.walk('.'):
-        if 'best.pt' in files and 'runs_pipeline' in root:
-            best_pt_path = os.path.join(root, 'best.pt')
-            break
+    if save_dir:
+        best_pt_path = os.path.join(str(save_dir), 'weights', 'best.pt')
 
-    if best_pt_path is None:
-        # Fallback to the known ultralytics default path structure if local search fails
-        # Note: ultralytics sometimes defaults to saving in ~/.config/Ultralytics or ~/.pyenv/... depending on the environment setup.
-        # But when `project` is specified, it *usually* saves locally.
-        print("Warning: Could not find best.pt locally. Inference might fail.")
-        best_pt_path = 'runs_pipeline/pipeline_run/weights/best.pt'
+    if not best_pt_path or not os.path.exists(best_pt_path):
+        import glob
+        list_of_files = glob.glob('**/best.pt', recursive=True)
+        if list_of_files:
+            best_pt_path = max(list_of_files, key=os.path.getctime)
+
+    if best_pt_path is None or not os.path.exists(best_pt_path):
+        # Fallback to the known pyenv path structure if local search fails
+        fallback_path = os.path.expanduser('~/.pyenv/runs/detect/runs_pipeline/pipeline_run/weights/best.pt')
+        if os.path.exists(fallback_path):
+            best_pt_path = fallback_path
+        else:
+            print("Warning: Could not find best.pt locally. Inference might fail.")
+            best_pt_path = 'runs_pipeline/pipeline_run/weights/best.pt'
 
     print(f"Using model path: {best_pt_path}")
+
+    # Export the trained model to ONNX format to make it portable
+    print("\n=== 4. Exporting Model to ONNX ===")
+    try:
+        trainer.export_model(best_pt_path, format='onnx')
+        print("Model successfully exported to ONNX format (highly portable).")
+    except Exception as e:
+        print(f"Failed to export model: {e}")
+
+    print("\n=== 5. Testing Inference using ONNX Model ===")
+
+    # Construct expected ONNX path
+    onnx_path = best_pt_path.replace('.pt', '.onnx')
 
     # Mock imshow/waitKey for headless testing
     cv2.imshow = lambda title, img: None
     cv2.waitKey = lambda time: -1
 
     try:
-        inf = WebcamInference(best_pt_path, real_width_cm=10.0, focal_length=600.0)
+        inf = WebcamInference(onnx_path, real_width_cm=10.0, focal_length=600.0)
         inf.run('data/pipeline_test/dummy.avi')
-        print("Webcam Inference Complete.\n")
+        print("Webcam Inference via ONNX Complete.\n")
         print("=== Full Pipeline Test Finished Successfully! ===")
     except Exception as e:
         print(f"Inference failed: {e}")
