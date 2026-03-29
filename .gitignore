@@ -25,3 +25,11 @@ test_img.png
 rendered_test.png
 dummy_video.avi
 *.cache
+data/poc/
+runs_poc/
+data/poc/
+runs_poc/
+poc_report.md
+data/poc/
+runs_poc/
+poc_report.md

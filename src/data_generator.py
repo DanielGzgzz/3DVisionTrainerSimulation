@@ -98,17 +98,47 @@ class RenderPipeline:
         color, depth = self.renderer.render(scene, flags=pyrender.RenderFlags.RGBA)
         return color, depth
 
-    def apply_augmentations(self, image, bboxes, class_labels):
+    def apply_augmentations(self, image, bboxes, class_labels, profile='mixed'):
         import albumentations as A
-        transform = A.Compose([
-            A.RandomFog(alpha_coef=0.08, p=0.3),
-            A.RandomSunFlare(flare_roi=(0, 0, 1, 0.5), src_radius=200, src_color=(255, 255, 255), p=0.3),
-            A.RandomBrightnessContrast(p=0.5),
-            A.HueSaturationValue(p=0.3),
-            A.GaussNoise(p=0.3),
-            A.MotionBlur(p=0.2),
-            A.ImageCompression(quality_range=(60, 100), p=0.5)
-        ], bbox_params=A.BboxParams(format='yolo', min_visibility=0.3, label_fields=['class_labels']))
+
+        # Base transforms that might apply to any profile (e.g., slight noise, compression)
+        transforms = [
+            A.GaussNoise(p=0.1),
+            A.ImageCompression(quality_lower=80, quality_upper=100, p=0.3)
+        ]
+
+        if profile == 'fog':
+            transforms.extend([
+                A.RandomFog(fog_coef_lower=0.3, fog_coef_upper=0.7, alpha_coef=0.1, p=1.0),
+                A.RandomBrightnessContrast(brightness_limit=(-0.2, 0), contrast_limit=(-0.2, 0), p=1.0)
+            ])
+        elif profile == 'night':
+            transforms.extend([
+                A.RandomBrightnessContrast(brightness_limit=(-0.6, -0.3), contrast_limit=(0.1, 0.3), p=1.0),
+                A.HueSaturationValue(sat_shift_limit=(-20, 0), p=1.0),
+                A.GaussNoise(var_limit=(50.0, 100.0), p=0.8) # More noise at night
+            ])
+        elif profile == 'sun_flare':
+            transforms.extend([
+                A.RandomSunFlare(flare_roi=(0, 0, 1, 0.5), src_radius=300, src_color=(255, 255, 255), p=1.0),
+                A.RandomBrightnessContrast(brightness_limit=(0.1, 0.4), contrast_limit=(0.1, 0.3), p=1.0)
+            ])
+        elif profile == 'mixed':
+            transforms.extend([
+                A.RandomFog(fog_coef_lower=0.1, fog_coef_upper=0.4, alpha_coef=0.08, p=0.2),
+                A.RandomSunFlare(flare_roi=(0, 0, 1, 0.5), src_radius=200, src_color=(255, 255, 255), p=0.2),
+                A.RandomBrightnessContrast(p=0.4),
+                A.HueSaturationValue(p=0.3),
+                A.GaussNoise(p=0.3),
+                A.MotionBlur(p=0.2)
+            ])
+        elif profile == 'clear':
+            # Minimal augmentations for a clear baseline
+            transforms = [
+                 A.ImageCompression(quality_lower=90, quality_upper=100, p=0.2)
+            ]
+
+        transform = A.Compose(transforms, bbox_params=A.BboxParams(format='yolo', min_visibility=0.3, label_fields=['class_labels']))
 
         # Albumentations expects RGB
         img_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -161,7 +191,7 @@ class RenderPipeline:
 
         return bg
 
-    def generate_dataset(self, obj_or_img_path, output_dir, num_samples=100, is_2d=False, backgrounds_dir=None):
+    def generate_dataset(self, obj_or_img_path, output_dir, num_samples=100, is_2d=False, backgrounds_dir=None, profile='mixed'):
         """Generates a dataset of synthetic images."""
         images_dir = os.path.join(output_dir, "images")
         labels_dir = os.path.join(output_dir, "labels")
@@ -213,7 +243,7 @@ class RenderPipeline:
             # Apply environmental augmentations
             # Assuming class 0 for the single object
             class_id = 0
-            final_img, final_bboxes, final_labels = self.apply_augmentations(composite, [bbox], [class_id])
+            final_img, final_bboxes, final_labels = self.apply_augmentations(composite, [bbox], [class_id], profile=profile)
 
             if not final_bboxes:
                 continue

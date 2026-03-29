@@ -43,11 +43,12 @@ echo "======================================================"
 echo ""
 echo "Please select an action to perform:"
 echo "1) Run the Full Pipeline Test (Generate data, train model, export to ONNX, run inference)"
-echo "2) Enter the virtual environment shell to run scripts manually"
-echo "3) Exit"
+echo "2) Run the Proof of Concept (PoC) Evaluator (Trains and compares against Human Survey Baselines)"
+echo "3) Enter the virtual environment shell to run scripts manually"
+echo "4) Exit"
 echo ""
 
-read -p "Enter choice [1-3]: " choice
+read -p "Enter choice [1-4]: " choice
 
 case $choice in
     1)
@@ -55,10 +56,15 @@ case $choice in
         python3 run_pipeline.py
         ;;
     2)
+        echo "Running Proof of Concept Evaluator..."
+        python3 src/poc_evaluator.py
+        echo "Check 'poc_report.md' for the results!"
+        ;;
+    3)
         echo "Entering virtual environment shell. You can run python scripts from here. Type 'exit' to leave."
         bash --rcfile <(echo '. ~/.bashrc; . venv/bin/activate')
         ;;
-    3)
+    4)
         echo "Exiting."
         exit 0
         ;;
